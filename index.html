@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minhas abas</title>
+<style>
+:root{color-scheme:light dark;--fundo:#dfe6ee;--aba:#fff;--texto:#17243a;--cor:#1f62d0}
+@media (prefers-color-scheme:dark){:root{--fundo:#121a27;--aba:#243147;--texto:#e8eef8;--cor:#78a9ff}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--fundo);color:var(--texto);font:14px system-ui,sans-serif}
+#abas{display:flex;gap:2px;padding:8px 8px 0;overflow-x:auto;flex:none}
+.aba{display:flex;border-radius:8px 8px 0 0;opacity:.65}
+.aba.ativa{background:var(--aba);opacity:1}
+button,input{font:inherit;color:inherit;border:0;background:none;padding:8px 10px}
+button{cursor:pointer;white-space:nowrap}
+form{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--aba)}
+input{flex:1;min-width:140px;border:1px solid var(--cor);border-radius:6px}
+form button,form a{color:var(--cor);padding:8px}
+main{flex:1;position:relative;background:var(--aba)}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+p{padding:24px}
+/* rodapé compacto */
+main{order:1;min-height:0}
+#rodape{order:2;display:flex;align-items:center;gap:6px;background:var(--fundo);font-size:11px;flex:none;overflow-x:auto}
+#abas{padding:0;flex:1;min-width:0}
+.aba{border-radius:0}
+#rodape button,#rodape input,#rodape a{padding:2px 5px;line-height:14px;white-space:nowrap}
+#novo{flex-wrap:nowrap;padding:0;background:none;align-items:center;gap:4px}
+#novo input{flex:none;min-width:0;width:110px;border-radius:3px}
+/* modo TV */
+body{position:relative;overflow:hidden}
+main{background:#202124;overflow:hidden}
+#rodape{position:absolute;left:0;right:0;bottom:0;z-index:2}
+body.parado #rodape{display:none}
+body.parado{cursor:none}
+</style>
+</head>
+<body>
+<footer id="rodape">
+<div id="abas"></div>
+<form id="novo">
+  <input id="nome" placeholder="Nome (opcional)" aria-label="Nome">
+  <input id="url" placeholder="Cole o link aqui" aria-label="Link" required>
+  <button>Adicionar</button>
+  <button type="button" id="menos" aria-label="Diminuir o tempo">−</button>
+  <span id="min"></span>
+  <button type="button" id="mais" aria-label="Aumentar o tempo">+</button>
+  <button type="button" id="auto"></button>
+  <a id="fora" target="_blank" rel="noopener">Abrir fora</a>
+</form>
+</footer>
+<main id="tela"><p id="vazio">Cole um link no rodapé para criar a primeira aba.</p></main>
+<script>
+// Para deixar links fixos, coloque aqui:
+const FIXOS = [
+  {nome: "Gestão operacional", url: "https://app.powerbi.com/view?r=eyJrIjoiMTNhNDcwOGQtN2FhNi00NmMxLTlkOTgtMjlmYTNjNDkyNTM0IiwidCI6ImMyMjE0YzljLTRmY2QtNDdkYy04ZDNlLWIwOTk3YzI4YmNhYyJ9"},
+  {nome: "Gestão limpeza", url: "https://app.powerbi.com/view?r=eyJrIjoiNWUxMTE3ZWUtMWE0NC00OTJjLTk1ZWItNWFjMjNiNDlkYTdkIiwidCI6ImMyMjE0YzljLTRmY2QtNDdkYy04ZDNlLWIwOTk3YzI4YmNhYyJ9"},
+  // {nome: "Wikipédia", url: "https://pt.wikipedia.org"},
+];
+let links = FIXOS, atual = 0;
+try { links = JSON.parse(localStorage.getItem("abas-v2")) || FIXOS; } catch (e) {}
+const quadros = new Map();
+const $ = id => document.getElementById(id);
+
+function salvar() {
+  try { localStorage.setItem("abas-v2", JSON.stringify(links)); } catch (e) {}
+}
+function botao(texto, rotulo, acao) {
+  const b = document.createElement("button");
+  b.textContent = texto;
+  b.setAttribute("aria-label", rotulo);
+  b.onclick = acao;
+  return b;
+}
+function criar(l) {
+  const f = document.createElement("iframe");
+  f.src = l.url;
+  f.title = l.nome;
+  f.style.visibility = "hidden";
+  quadros.set(l, f);
+  $("tela").append(f);
+}
+function desenhar() {
+  $("abas").textContent = "";
+  links.forEach((l, i) => {
+    const aba = document.createElement("div");
+    aba.className = "aba" + (i === atual ? " ativa" : "");
+    aba.append(
+      botao(l.nome, "Abrir " + l.nome, () => { atual = i; resta = TEMPO; desenhar(); }),
+      botao("×", "Fechar " + l.nome, () => {
+        quadros.get(l)?.remove();
+        quadros.delete(l);
+        links.splice(i, 1);
+        if (i < atual || atual >= links.length) atual = Math.max(0, atual - 1);
+        salvar(); desenhar();
+      })
+    );
+    $("abas").append(aba);
+  });
+  const l = links[atual];
+  if (l && !quadros.has(l)) criar(l);
+  quadros.forEach((f, item) => f.style.visibility = item === l ? "visible" : "hidden");
+  $("vazio").hidden = !!l;
+  $("fora").hidden = !l;
+  if (l) $("fora").href = l.url;
+}
+$("novo").onsubmit = e => {
+  e.preventDefault();
+  let texto = $("url").value.trim();
+  const src = texto.match(/src\s*=\s*["']([^"']+)["']/i);
+  if (src) texto = src[1];
+  if (!/^https?:\/\//i.test(texto)) texto = "https://" + texto;
+  let u;
+  try { u = new URL(texto); } catch (erro) { alert("Esse link não é válido."); return; }
+  links.push({ nome: $("nome").value.trim() || u.hostname, url: u.href });
+  atual = links.length - 1;
+  e.target.reset();
+  salvar(); desenhar();
+};
+let minutos = 2; // tempo padrão em cada aba
+try { minutos = Number(localStorage.getItem("minutos")) || minutos; } catch (e) {}
+let TEMPO = minutos * 60;
+const ANTES = 40; // recarrega o próximo painel 40 s antes da troca
+function mudarTempo(d) {
+  minutos = Math.min(60, Math.max(1, minutos + d));
+  TEMPO = resta = minutos * 60;
+  try { localStorage.setItem("minutos", minutos); } catch (e) {}
+  relogio();
+}
+$("menos").onclick = () => mudarTempo(-1);
+$("mais").onclick = () => mudarTempo(1);
+let resta = TEMPO, ligado = true;
+function relogio() {
+  const m = Math.floor(resta / 60), seg = String(resta % 60).padStart(2, "0");
+  $("min").textContent = minutos + " min";
+  $("auto").textContent = (ligado ? "Pausar troca " : "Retomar troca ") + m + ":" + seg;
+}
+$("auto").onclick = () => { ligado = !ligado; relogio(); };
+let antes = Date.now();
+setInterval(() => {
+  const passou = Math.round((Date.now() - antes) / 1000);
+  if (passou < 1) return;
+  antes += passou * 1000;
+  if (ligado && links.length) {
+    const eraAntes = resta > ANTES;
+    resta -= passou;
+    const prox = links[(atual + 1) % links.length];
+    if (eraAntes && resta <= ANTES && links.length > 1) {
+      if (quadros.has(prox)) quadros.get(prox).src = prox.url;
+      else criar(prox);
+    }
+    if (resta <= 0) {
+      if (links.length === 1) quadros.get(prox).src = prox.url;
+      atual = (atual + 1) % links.length; resta = TEMPO; desenhar();
+    }
+  }
+  relogio();
+}, 500);
+desenhar();
+relogio();
+
+// Ajuste dos painéis do Power BI à tela
+const BARRA = 66; // altura cortada embaixo; aumente se ainda aparecer a barra
+function ajustar() {
+  const t = $("tela"), W = 1920, H = 1080;
+  const escala = Math.min(t.clientWidth / W, t.clientHeight / H);
+  quadros.forEach((f, l) => {
+    if (!l.url.includes("app.powerbi.com")) return;
+    Object.assign(f.style, {
+      inset: "auto", width: W + "px", height: H + BARRA + "px",
+      left: (t.clientWidth - W * escala) / 2 + "px",
+      top: (t.clientHeight - H * escala) / 2 + "px",
+      transformOrigin: "0 0", transform: "scale(" + escala + ")",
+      clipPath: "inset(0 0 " + BARRA + "px 0)"
+    });
+  });
+}
+new MutationObserver(ajustar).observe($("tela"), { childList: true });
+addEventListener("resize", ajustar);
+ajustar();
+
+// O rodapé some após 5 s e volta ao mexer o mouse na borda de baixo ou apertar uma tecla
+let espera;
+function mostrar() {
+  document.body.classList.remove("parado");
+  clearTimeout(espera);
+  espera = setTimeout(() => {
+    if (links.length && !$("rodape").contains(document.activeElement)) document.body.classList.add("parado");
+    else mostrar();
+  }, 5000);
+}
+const faixa = document.createElement("div");
+faixa.style.cssText = "position:absolute;left:0;right:0;bottom:0;height:24px;z-index:1";
+document.body.append(faixa);
+addEventListener("mousemove", mostrar);
+addEventListener("keydown", mostrar);
+mostrar();
+</script>
+</body>
+</html>
